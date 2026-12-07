@@ -892,7 +892,12 @@ func (s *TransactionStreamer) AddFakeInitMessage() error {
 // AddFakeInitMessageWithLeanSphincs carries the selected local chain's genesis
 // extension into the synthetic inbox message used by its proof replay.
 func (s *TransactionStreamer) AddFakeInitMessageWithLeanSphincs(activation *uint64) error {
-	chainConfigJson, err := chaininfo.MarshalInitConfig(s.chainConfig, activation)
+	return s.AddFakeInitMessageWithPQ(chaininfo.PQSchedule{LeanSphincsTime: activation})
+}
+
+// AddFakeInitMessageWithPQ serializes the same activation fields as genesis.
+func (s *TransactionStreamer) AddFakeInitMessageWithPQ(schedule chaininfo.PQSchedule) error {
+	chainConfigJson, err := schedule.MarshalInitConfig(s.chainConfig)
 	if err != nil {
 		return fmt.Errorf("failed to serialize chain config: %w", err)
 	}

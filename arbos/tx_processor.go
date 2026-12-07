@@ -41,6 +41,7 @@ type TxProcessor struct {
 	posterGas        uint64
 	computeHoldGas   uint64 // amount of gas temporarily held to prevent compute from exceeding the gas limit
 	warmLeanSphincs  bool
+	warmLeanXmss     bool
 	delayedInbox     bool // whether this tx was submitted through the delayed inbox
 	Contracts        []*vm.Contract
 	Programs         map[common.Address]uint      // # of distinct context spans for each program
@@ -60,13 +61,18 @@ type TxProcessor struct {
 func NewTxProcessor(evm *vm.EVM, msg *core.Message) *TxProcessor {
 	tracingInfo := util.NewTracingInfo(evm, msg.From, arbosAddress, util.TracingBeforeEVM)
 	arbosState := arbosState.OpenSystemArbosStateOrPanic(evm.StateDB, tracingInfo, false)
-	active, err := arbosState.LeanSphincsActive(evm.Context.Time)
+	sphincs, err := arbosState.LeanSphincsActive(evm.Context.Time)
 	if err != nil {
 		panic(err)
 	}
-	warmLeanSphincs := active && installLeanSphincs(evm)
+	xmss, err := arbosState.LeanXmssActive(evm.Context.Time)
+	if err != nil {
+		panic(err)
+	}
+	warm := (sphincs || xmss) && installPQVerifiers(evm, sphincs, xmss)
 	return &TxProcessor{
-		warmLeanSphincs:     warmLeanSphincs,
+		warmLeanSphincs:     sphincs && warm,
+		warmLeanXmss:        xmss && warm,
 		msg:                 msg,
 		state:               arbosState,
 		PosterFee:           new(big.Int),
@@ -1075,6 +1081,9 @@ func (p *TxProcessor) RevertedTxHook(gasRemaining *uint64, usedMultiGas multigas
 	// list, before the top-level EVM frame or any nested call can charge gas.
 	if p.warmLeanSphincs {
 		p.evm.StateDB.AddAddressToAccessList(leanSphincsAddress)
+	}
+	if p.warmLeanXmss {
+		p.evm.StateDB.AddAddressToAccessList(leanXmssAddress)
 	}
 	if p.msg.Tx == nil {
 		return usedMultiGas, nil

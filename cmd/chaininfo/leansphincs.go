@@ -9,32 +9,52 @@ import (
 	"github.com/ethereum/go-ethereum/params"
 )
 
-// LeanSphincsTime is the optional activation timestamp in an Orbit initialization
-// message's serialized chain configuration. Zero activates at genesis.
-func LeanSphincsTime(serialized []byte) (*uint64, error) {
-	if len(serialized) == 0 {
-		return nil, nil
-	}
-	var extension struct {
-		Time *uint64 `json:"altLayerLeanSphincsTime"`
-	}
-	if err := json.Unmarshal(serialized, &extension); err != nil {
-		return nil, err
-	}
-	return extension.Time, nil
+// PQSchedule contains the optional genesis-selected verifier activations. An
+// absent field disables that verifier. A zero timestamp enables it at genesis.
+type PQSchedule struct {
+	LeanSphincsTime *uint64 `json:"altLayerLeanSphincsTime,omitempty"`
+	LeanXmssTime    *uint64 `json:"altLayerLeanXmssTime,omitempty"`
 }
 
-// MarshalInitConfig preserves the exact historical encoding when the extension
-// is absent, including on L2-only nodes that synthesize their own init message.
+func ReadPQSchedule(serialized []byte) (PQSchedule, error) {
+	var schedule PQSchedule
+	if len(serialized) == 0 {
+		return schedule, nil
+	}
+	err := json.Unmarshal(serialized, &schedule)
+	return schedule, err
+}
+
+// LeanSphincsTime returns the first template's activation field.
+func LeanSphincsTime(serialized []byte) (*uint64, error) {
+	schedule, err := ReadPQSchedule(serialized)
+	return schedule.LeanSphincsTime, err
+}
+
+func (s PQSchedule) Configured() bool {
+	return s.LeanSphincsTime != nil || s.LeanXmssTime != nil
+}
+
+// MarshalInitConfig is retained for callers building leanSPHINCS-only chains.
 func MarshalInitConfig(config *params.ChainConfig, activation *uint64) ([]byte, error) {
-	if activation == nil {
+	return (PQSchedule{LeanSphincsTime: activation}).MarshalInitConfig(config)
+}
+
+// MarshalInitConfig preserves the exact historical encoding when the extensions
+// are absent, including on L2-only nodes that synthesize their own init message.
+func (s PQSchedule) MarshalInitConfig(config *params.ChainConfig) ([]byte, error) {
+	if !s.Configured() {
 		return json.Marshal(config)
 	}
 	type baseConfig params.ChainConfig
 	return json.Marshal(struct {
 		*baseConfig
-		Time uint64 `json:"altLayerLeanSphincsTime"`
-	}{(*baseConfig)(config), *activation})
+		PQSchedule
+	}{(*baseConfig)(config), s})
+}
+
+func (info ChainInfo) PQSchedule() PQSchedule {
+	return PQSchedule{LeanSphincsTime: info.LeanSphincsTime, LeanXmssTime: info.LeanXmssTime}
 }
 
 func (info *ChainInfo) UnmarshalJSON(data []byte) error {
@@ -48,17 +68,18 @@ func (info *ChainInfo) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
-	timestamp, err := LeanSphincsTime(raw.Config)
-	info.LeanSphincsTime = timestamp
+	schedule, err := ReadPQSchedule(raw.Config)
+	info.LeanSphincsTime, info.LeanXmssTime = schedule.LeanSphincsTime, schedule.LeanXmssTime
 	return err
 }
 
 func (info ChainInfo) MarshalJSON() ([]byte, error) {
 	type plain ChainInfo
-	if info.LeanSphincsTime == nil || info.ChainConfig == nil {
+	schedule := info.PQSchedule()
+	if !schedule.Configured() || info.ChainConfig == nil {
 		return json.Marshal(plain(info))
 	}
-	config, err := MarshalInitConfig(info.ChainConfig, info.LeanSphincsTime)
+	config, err := schedule.MarshalInitConfig(info.ChainConfig)
 	if err != nil {
 		return nil, err
 	}

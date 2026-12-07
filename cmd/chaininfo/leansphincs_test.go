@@ -41,3 +41,26 @@ func TestLeanSphincsInitConfig(t *testing.T) {
 		require.Error(t, err)
 	}
 }
+
+func TestPQInitIndependentSchedules(t *testing.T) {
+	cfg := ArbitrumDevTestChainConfig()
+	zero, later := uint64(0), uint64(1923456789)
+	for _, s := range []PQSchedule{{}, {LeanXmssTime: &zero}, {LeanSphincsTime: &later}, {LeanSphincsTime: &zero, LeanXmssTime: &later}} {
+		raw, err := s.MarshalInitConfig(cfg)
+		require.NoError(t, err)
+		got, err := ReadPQSchedule(raw)
+		require.NoError(t, err)
+		require.Equal(t, s, got)
+		info, err := findChainInfo(cfg.ChainID.Uint64(), "", []byte(`[{"chain-config":`+string(raw)+`}]`))
+		require.NoError(t, err)
+		encoded, err := json.Marshal(info)
+		require.NoError(t, err)
+		var persisted ChainInfo
+		require.NoError(t, json.Unmarshal(encoded, &persisted))
+		require.Equal(t, s, persisted.PQSchedule())
+	}
+	for _, raw := range []string{`{"altLayerLeanXmssTime":-1}`, `{"altLayerLeanXmssTime":"0"}`, `{"altLayerLeanXmssTime":1.5}`} {
+		_, err := ReadPQSchedule([]byte(raw))
+		require.Error(t, err)
+	}
+}

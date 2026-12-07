@@ -20,6 +20,7 @@ var DefaultChainsInfoBytes []byte
 
 type ChainInfo struct {
 	LeanSphincsTime       *uint64 `json:"-"`
+	LeanXmssTime          *uint64 `json:"-"`
 	ChainName             string  `json:"chain-name"`
 	ParentChainId         uint64  `json:"parent-chain-id"`
 	ParentChainIsArbitrum *bool   `json:"parent-chain-is-arbitrum"`

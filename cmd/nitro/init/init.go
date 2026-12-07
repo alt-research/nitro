@@ -870,7 +870,7 @@ func getInit(config *config.NodeConfig, executionDB ethdb.Database, localInitCon
 		initDataReader   statetransfer.InitDataReader
 		chainConfig      *params.ChainConfig
 		genesisArbOSInit *params.ArbOSInit
-		localTime        *uint64
+		localSchedule    chaininfo.PQSchedule
 		err              error
 	)
 
@@ -918,11 +918,11 @@ func getInit(config *config.NodeConfig, executionDB ethdb.Database, localInitCon
 		}
 		if localInitConfig != nil {
 			raw := []byte(gen.SerializedChainConfig)
-			activation, err := chaininfo.LeanSphincsTime(raw)
+			activation, err := chaininfo.ReadPQSchedule(raw)
 			if err != nil {
 				return nil, nil, nil, err
 			}
-			if activation != nil {
+			if activation.Configured() {
 				*localInitConfig = raw
 			}
 		}
@@ -952,7 +952,7 @@ func getInit(config *config.NodeConfig, executionDB ethdb.Database, localInitCon
 			}
 			chainConfig = info.ChainConfig
 			chainConfig.ArbitrumChainParams.GenesisBlockNum = genesisBlockNr
-			localTime = info.LeanSphincsTime
+			localSchedule = info.PQSchedule()
 		}
 	}
 
@@ -960,8 +960,8 @@ func getInit(config *config.NodeConfig, executionDB ethdb.Database, localInitCon
 		chainConfig.ArbitrumChainParams.MaxCodeSize = config.Init.DevMaxCodeSize
 	}
 
-	if localInitConfig != nil && localTime != nil {
-		*localInitConfig, err = chaininfo.MarshalInitConfig(chainConfig, localTime)
+	if localInitConfig != nil && localSchedule.Configured() {
+		*localInitConfig, err = localSchedule.MarshalInitConfig(chainConfig)
 		if err != nil {
 			return nil, nil, nil, err
 		}

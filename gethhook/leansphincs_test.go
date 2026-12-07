@@ -52,9 +52,14 @@ func leanSphincsFixture(t *testing.T) []byte {
 
 func pqTestChain(t *testing.T, activation *uint64) (*params.ChainConfig, *state.StateDB) {
 	t.Helper()
+	return pqTestChainWithSchedule(t, chaininfo.PQSchedule{LeanSphincsTime: activation})
+}
+
+func pqTestChainWithSchedule(t *testing.T, schedule chaininfo.PQSchedule) (*params.ChainConfig, *state.StateDB) {
+	t.Helper()
 	config := chaininfo.ArbitrumDevTestChainConfig()
 	config.ArbitrumChainParams.AllowDebugPrecompiles = false
-	serialized, err := chaininfo.MarshalInitConfig(config, activation)
+	serialized, err := schedule.MarshalInitConfig(config)
 	require.NoError(t, err)
 	db, err := state.New(types.EmptyRootHash, state.NewDatabaseForTesting())
 	require.NoError(t, err)

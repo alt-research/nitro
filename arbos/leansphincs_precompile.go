@@ -32,13 +32,18 @@ func (leanSphincsVerify) Run(input []byte) ([]byte, error) {
 
 // This map is private to the EVM. Mutating Geth's shared ArbOS maps
 // would also affect chains that did not opt in.
-func installLeanSphincs(evm *vm.EVM) bool {
+func installPQVerifiers(evm *vm.EVM, sphincs, xmss bool) bool {
 	rules := evm.ChainConfig().Rules(evm.Context.BlockNumber, evm.Context.Random != nil, evm.Context.Time, evm.Context.ArbOSVersion)
 	contracts := vm.ActivePrecompiledContracts(rules)
 	if contracts == nil {
 		contracts = make(vm.PrecompiledContracts)
 	}
-	contracts[leanSphincsAddress] = leanSphincsVerify{}
+	if sphincs {
+		contracts[leanSphincsAddress] = leanSphincsVerify{}
+	}
+	if xmss {
+		contracts[leanXmssAddress] = leanXmssVerify{}
+	}
 	evm.SetPrecompiles(contracts)
 	return rules.IsEIP2929
 }

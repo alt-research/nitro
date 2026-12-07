@@ -1,0 +1,21 @@
+Starting machine hash: 0xbdb834fa61869fa939d7a200dafa5b686cbca9582518182c6fbf2b1e7df81662
+Machine stack i32(0)
+Generating proof 0 (inst 5000000) for ArbitraryJumpIf with data 0x40 - done
+End GlobalState:
+  BlockHash: 0x5fa05d16bcffa9c47c5f3877ae35ebb2267123a61158402f46aec6f24463d8f4
+  SendRoot: 0x0000000000000000000000000000000000000000000000000000000000000000
+  Batch: 1
+  PosInBatch: 0
+End machine status: Finished
+End machine hash: 0xc37b9f98489c59c83014974758781af2badc4d83667fd0ec14594c6625768d11
+End machine stack: []
+End machine backtrace:
+  wasi_stub.wasm 0 inst #2
+  wasi_stub.wasm wasi_snapshot_preview1__proc_exit inst #7
+  replay.wasm 1 inst #2
+  replay.wasm runtime.exit inst #7
+  replay.wasm runtime.main inst #1653
+  replay.wasm wasm_pc_f_loop inst #14
+  replay.wasm _rt0_wasm_wasip1 inst #8
+  entry wavm_entrypoint inst #2
+Computed state matches the expected one

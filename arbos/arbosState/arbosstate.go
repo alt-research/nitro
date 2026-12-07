@@ -242,6 +242,7 @@ var (
 	nativeTokenOwnerSubspace    SubspaceID = []byte{10}
 	transactionFiltererSubspace SubspaceID = []byte{11}
 	leanSphincsSubspace         SubspaceID = []byte("altlayer/lean-sphincs/activation/v1")
+	leanXmssSubspace            SubspaceID = []byte("altlayer/lean-xmss/activation/v1")
 )
 
 var PrecompileMinArbOSVersions = make(map[common.Address]uint64)
@@ -324,17 +325,15 @@ func InitializeArbosState(stateDB vm.StateDB, burner burn.Burner, chainConfig *p
 	}
 
 	// Keep the genesis choice immutable across later ArbOwner chain-config updates.
-	leanSphincsTime, err := chaininfo.LeanSphincsTime(initMessage.SerializedChainConfig)
+	schedule, err := chaininfo.ReadPQSchedule(initMessage.SerializedChainConfig)
 	if err != nil {
-		return nil, fmt.Errorf("invalid genesis leanSPHINCS configuration: %w", err)
+		return nil, fmt.Errorf("invalid genesis PQ configuration: %w", err)
 	}
-	if leanSphincsTime != nil {
-		var value common.Hash
-		value[0] = 1 // Distinguishes an explicit activation at timestamp zero.
-		binary.BigEndian.PutUint64(value[24:], *leanSphincsTime)
-		if err := sto.OpenCachedSubStorage(leanSphincsSubspace).SetByUint64(0, value); err != nil {
-			return nil, err
-		}
+	if err := storePQActivation(sto, leanSphincsSubspace, schedule.LeanSphincsTime); err != nil {
+		return nil, err
+	}
+	if err := storePQActivation(sto, leanXmssSubspace, schedule.LeanXmssTime); err != nil {
+		return nil, err
 	}
 
 	chainConfigStorage := sto.OpenStorageBackedBytes(chainConfigSubspace)
@@ -765,13 +764,30 @@ func (state *ArbosState) ChainId() (*big.Int, error) {
 	return state.chainId.Get()
 }
 
-// LeanSphincsActive reads the opt-in schedule established by the consensus init message.
-func (state *ArbosState) LeanSphincsActive(timestamp uint64) (bool, error) {
-	value, err := state.backingStorage.OpenCachedSubStorage(leanSphincsSubspace).GetByUint64(0)
+func storePQActivation(sto *storage.Storage, space SubspaceID, timestamp *uint64) error {
+	if timestamp == nil {
+		return nil
+	}
+	var value common.Hash
+	value[0] = 1 // Distinguishes an explicit zero timestamp from an absent slot.
+	binary.BigEndian.PutUint64(value[24:], *timestamp)
+	return sto.OpenCachedSubStorage(space).SetByUint64(0, value)
+}
+
+func (state *ArbosState) pqActive(space SubspaceID, timestamp uint64) (bool, error) {
+	value, err := state.backingStorage.OpenCachedSubStorage(space).GetByUint64(0)
 	if err != nil {
 		return false, err
 	}
 	return value[0] == 1 && timestamp >= binary.BigEndian.Uint64(value[24:]), nil
+}
+
+func (state *ArbosState) LeanSphincsActive(timestamp uint64) (bool, error) {
+	return state.pqActive(leanSphincsSubspace, timestamp)
+}
+
+func (state *ArbosState) LeanXmssActive(timestamp uint64) (bool, error) {
+	return state.pqActive(leanXmssSubspace, timestamp)
 }
 
 func (state *ArbosState) ChainConfig() ([]byte, error) {

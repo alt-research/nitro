@@ -58,3 +58,5 @@ go test ./crypto/leansphincs ./cmd/chaininfo ./arbos/arbosState ./arbos ./gethho
 ```
 
 The tests cover the upstream key/signature vectors, exact and insufficient gas, wrong input lengths, the before/at/after timestamp boundary, an unconfigured EVM with ordinary bytecode at the same address, and warm access after transaction preparation.
+
+The [leanXMSS verifier](leanxmss-template.md) uses a distinct address and a separate genesis activation field.
