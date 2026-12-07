@@ -40,7 +40,8 @@ type TxProcessor struct {
 	PosterFee        *big.Int // set once in GasChargingHook to track L1 calldata costs
 	posterGas        uint64
 	computeHoldGas   uint64 // amount of gas temporarily held to prevent compute from exceeding the gas limit
-	delayedInbox     bool   // whether this tx was submitted through the delayed inbox
+	warmLeanSphincs  bool
+	delayedInbox     bool // whether this tx was submitted through the delayed inbox
 	Contracts        []*vm.Contract
 	Programs         map[common.Address]uint      // # of distinct context spans for each program
 	stylusCallDepth  uint16                       // # of Stylus frames currently on the call stack
@@ -59,7 +60,13 @@ type TxProcessor struct {
 func NewTxProcessor(evm *vm.EVM, msg *core.Message) *TxProcessor {
 	tracingInfo := util.NewTracingInfo(evm, msg.From, arbosAddress, util.TracingBeforeEVM)
 	arbosState := arbosState.OpenSystemArbosStateOrPanic(evm.StateDB, tracingInfo, false)
+	active, err := arbosState.LeanSphincsActive(evm.Context.Time)
+	if err != nil {
+		panic(err)
+	}
+	warmLeanSphincs := active && installLeanSphincs(evm)
 	return &TxProcessor{
+		warmLeanSphincs:     warmLeanSphincs,
 		msg:                 msg,
 		state:               arbosState,
 		PosterFee:           new(big.Int),
@@ -1064,6 +1071,11 @@ func (p *TxProcessor) IsCalldataPricingIncreaseEnabled() bool {
 }
 
 func (p *TxProcessor) RevertedTxHook(gasRemaining *uint64, usedMultiGas multigas.MultiGas) (multigas.MultiGas, error) {
+	// Geth calls this hook directly after StateDB.Prepare clears the access
+	// list, before the top-level EVM frame or any nested call can charge gas.
+	if p.warmLeanSphincs {
+		p.evm.StateDB.AddAddressToAccessList(leanSphincsAddress)
+	}
 	if p.msg.Tx == nil {
 		return usedMultiGas, nil
 	}

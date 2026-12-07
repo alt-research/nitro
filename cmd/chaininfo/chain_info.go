@@ -19,9 +19,10 @@ import (
 var DefaultChainsInfoBytes []byte
 
 type ChainInfo struct {
-	ChainName             string `json:"chain-name"`
-	ParentChainId         uint64 `json:"parent-chain-id"`
-	ParentChainIsArbitrum *bool  `json:"parent-chain-is-arbitrum"`
+	LeanSphincsTime       *uint64 `json:"-"`
+	ChainName             string  `json:"chain-name"`
+	ParentChainId         uint64  `json:"parent-chain-id"`
+	ParentChainIsArbitrum *bool   `json:"parent-chain-is-arbitrum"`
 	// This is the forwarding target to submit transactions to, called the sequencer URL for clarity
 	SequencerUrl              string `json:"sequencer-url"`
 	SecondaryForwardingTarget string `json:"secondary-forwarding-target"`

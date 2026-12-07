@@ -4,6 +4,7 @@
 package arbosState
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
@@ -240,6 +241,7 @@ var (
 	featuresSubspace            SubspaceID = []byte{9}
 	nativeTokenOwnerSubspace    SubspaceID = []byte{10}
 	transactionFiltererSubspace SubspaceID = []byte{11}
+	leanSphincsSubspace         SubspaceID = []byte("altlayer/lean-sphincs/activation/v1")
 )
 
 var PrecompileMinArbOSVersions = make(map[common.Address]uint64)
@@ -319,6 +321,20 @@ func InitializeArbosState(stateDB vm.StateDB, burner burn.Burner, chainConfig *p
 	err = sto.SetByUint64(uint64(chainIdOffset), common.BigToHash(chainConfig.ChainID))
 	if err != nil {
 		return nil, err
+	}
+
+	// Keep the genesis choice immutable across later ArbOwner chain-config updates.
+	leanSphincsTime, err := chaininfo.LeanSphincsTime(initMessage.SerializedChainConfig)
+	if err != nil {
+		return nil, fmt.Errorf("invalid genesis leanSPHINCS configuration: %w", err)
+	}
+	if leanSphincsTime != nil {
+		var value common.Hash
+		value[0] = 1 // Distinguishes an explicit activation at timestamp zero.
+		binary.BigEndian.PutUint64(value[24:], *leanSphincsTime)
+		if err := sto.OpenCachedSubStorage(leanSphincsSubspace).SetByUint64(0, value); err != nil {
+			return nil, err
+		}
 	}
 
 	chainConfigStorage := sto.OpenStorageBackedBytes(chainConfigSubspace)
@@ -747,6 +763,15 @@ func (state *ArbosState) KeccakHash(data ...[]byte) (common.Hash, error) {
 
 func (state *ArbosState) ChainId() (*big.Int, error) {
 	return state.chainId.Get()
+}
+
+// LeanSphincsActive reads the opt-in schedule established by the consensus init message.
+func (state *ArbosState) LeanSphincsActive(timestamp uint64) (bool, error) {
+	value, err := state.backingStorage.OpenCachedSubStorage(leanSphincsSubspace).GetByUint64(0)
+	if err != nil {
+		return false, err
+	}
+	return value[0] == 1 && timestamp >= binary.BigEndian.Uint64(value[24:]), nil
 }
 
 func (state *ArbosState) ChainConfig() ([]byte, error) {

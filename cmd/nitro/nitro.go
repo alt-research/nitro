@@ -660,7 +660,7 @@ func mainImpl() int {
 			count = 0
 		}
 		if count == 0 {
-			err = consensusNode.TxStreamer.AddFakeInitMessage()
+			err = consensusNode.TxStreamer.AddFakeInitMessageWithLeanSphincs(chainInfo.LeanSphincsTime)
 			if err != nil {
 				panic(err)
 			}

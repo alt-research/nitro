@@ -2758,3 +2758,39 @@ func gracefulShutdown(t *testing.T, ctx context.Context, server *http.Server) {
 		t.Logf("HTTP server shutdown error: %v", err)
 	}
 }
+
+func TestLocalLeanSphincsGenesisConfig(t *testing.T) {
+	t.Parallel()
+	cfg := chaininfo.ArbitrumDevTestChainConfig()
+	activation := uint64(12345)
+	raw, err := chaininfo.MarshalInitConfig(cfg, &activation)
+	require.NoError(t, err)
+	t.Run("chain info", func(t *testing.T) {
+		settings := config.NodeConfigDefault
+		settings.Chain.ID = cfg.ChainID.Uint64()
+		settings.Chain.InfoJson = `[{"chain-config":` + string(raw) + `}]`
+		settings.Init.DevInit = true
+		var serialized []byte
+		_, _, _, err := getInit(&settings, nil, &serialized)
+		require.NoError(t, err)
+		require.JSONEq(t, string(raw), string(serialized))
+	})
+	t.Run("serialized genesis", func(t *testing.T) {
+		// The exact byte string is part of the initial state commitment.
+		input := "  " + string(raw) + "\n"
+		genesis := core.Genesis{
+			SerializedChainConfig: input,
+			Difficulty:            big.NewInt(0),
+			Alloc:                 core.GenesisAlloc{},
+		}
+		doc, err := json.Marshal(&genesis)
+		require.NoError(t, err)
+		settings := config.NodeConfigDefault
+		settings.Chain.ID = cfg.ChainID.Uint64()
+		settings.Init.GenesisJson = string(doc)
+		var serialized []byte
+		_, _, _, err = getInit(&settings, nil, &serialized)
+		require.NoError(t, err)
+		require.Equal(t, []byte(input), serialized)
+	})
+}

@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -35,6 +34,7 @@ import (
 	"github.com/offchainlabs/nitro/broadcastclient"
 	"github.com/offchainlabs/nitro/broadcaster"
 	"github.com/offchainlabs/nitro/broadcaster/message"
+	"github.com/offchainlabs/nitro/cmd/chaininfo"
 	"github.com/offchainlabs/nitro/execution"
 	"github.com/offchainlabs/nitro/staker"
 	"github.com/offchainlabs/nitro/util"
@@ -886,7 +886,13 @@ func (s *TransactionStreamer) AddBroadcastMessages(feedMessages []*message.Broad
 
 // AddFakeInitMessage should only be used for testing or running a local dev node
 func (s *TransactionStreamer) AddFakeInitMessage() error {
-	chainConfigJson, err := json.Marshal(s.chainConfig)
+	return s.AddFakeInitMessageWithLeanSphincs(nil)
+}
+
+// AddFakeInitMessageWithLeanSphincs carries the selected local chain's genesis
+// extension into the synthetic inbox message used by its proof replay.
+func (s *TransactionStreamer) AddFakeInitMessageWithLeanSphincs(activation *uint64) error {
+	chainConfigJson, err := chaininfo.MarshalInitConfig(s.chainConfig, activation)
 	if err != nil {
 		return fmt.Errorf("failed to serialize chain config: %w", err)
 	}

@@ -798,7 +798,8 @@ func OpenInitializeExecutionDB(ctx context.Context, stack *node.Node, config *co
 
 		var genesisArbOSInit *params.ArbOSInit
 
-		initDataReader, chainConfig, genesisArbOSInit, err = GetInit(config, executionDB)
+		var localInitConfig []byte
+		initDataReader, chainConfig, genesisArbOSInit, err = getInit(config, executionDB, &localInitConfig)
 		if err != nil {
 			return executionDB, nil, nil, false, err
 		}
@@ -808,6 +809,9 @@ func OpenInitializeExecutionDB(ctx context.Context, stack *node.Node, config *co
 			return executionDB, nil, nil, false, err
 		}
 
+		if !config.Node.ParentChainReader.Enable && localInitConfig != nil {
+			parsedInitMessage.SerializedChainConfig = localInitConfig
+		}
 		l2BlockChain, err = getNewBlockchain(parsedInitMessage, config, initDataReader, chainConfig, genesisArbOSInit, executionDB, cacheConfig, tracer)
 		if err != nil {
 			return executionDB, nil, nil, false, err
@@ -858,10 +862,15 @@ func pruneExecutionDB(ctx context.Context, executionDB ethdb.Database, stack *no
 }
 
 func GetInit(config *config.NodeConfig, executionDB ethdb.Database) (statetransfer.InitDataReader, *params.ChainConfig, *params.ArbOSInit, error) {
+	return getInit(config, executionDB, nil)
+}
+
+func getInit(config *config.NodeConfig, executionDB ethdb.Database, localInitConfig *[]byte) (statetransfer.InitDataReader, *params.ChainConfig, *params.ArbOSInit, error) {
 	var (
 		initDataReader   statetransfer.InitDataReader
 		chainConfig      *params.ChainConfig
 		genesisArbOSInit *params.ArbOSInit
+		localTime        *uint64
 		err              error
 	)
 
@@ -907,6 +916,16 @@ func GetInit(config *config.NodeConfig, executionDB ethdb.Database) (statetransf
 		if initDataReader != nil {
 			return nil, nil, nil, errors.New("multiple init methods supplied")
 		}
+		if localInitConfig != nil {
+			raw := []byte(gen.SerializedChainConfig)
+			activation, err := chaininfo.LeanSphincsTime(raw)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			if activation != nil {
+				*localInitConfig = raw
+			}
+		}
 		initDataReader, chainConfig, genesisArbOSInit, err = initDataFromGenesis(gen)
 		if err != nil {
 			return nil, nil, nil, err
@@ -924,10 +943,16 @@ func GetInit(config *config.NodeConfig, executionDB ethdb.Database) (statetransf
 			if err != nil {
 				return nil, nil, nil, err
 			}
-			chainConfig, err = chaininfo.GetChainConfig(new(big.Int).SetUint64(config.Chain.ID), config.Chain.Name, genesisBlockNr, config.Chain.InfoFiles, config.Chain.InfoJson)
+			info, err := chaininfo.ProcessChainInfo(config.Chain.ID, config.Chain.Name, config.Chain.InfoFiles, config.Chain.InfoJson)
 			if err != nil {
 				return nil, nil, nil, err
 			}
+			if info.ChainConfig == nil {
+				return nil, nil, nil, fmt.Errorf("missing chain config for L2 chain %v", config.Chain.ID)
+			}
+			chainConfig = info.ChainConfig
+			chainConfig.ArbitrumChainParams.GenesisBlockNum = genesisBlockNr
+			localTime = info.LeanSphincsTime
 		}
 	}
 
@@ -935,6 +960,12 @@ func GetInit(config *config.NodeConfig, executionDB ethdb.Database) (statetransf
 		chainConfig.ArbitrumChainParams.MaxCodeSize = config.Init.DevMaxCodeSize
 	}
 
+	if localInitConfig != nil && localTime != nil {
+		*localInitConfig, err = chaininfo.MarshalInitConfig(chainConfig, localTime)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	return initDataReader, chainConfig, genesisArbOSInit, nil
 }
 
