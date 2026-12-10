@@ -35,22 +35,23 @@ const GasEstimationL1PricePadding arbmath.Bips = 11000 // pad estimates by 10%
 // It tracks state for ArbOS, allowing it infuence in Geth's tx processing.
 // Public fields are accessible in precompiles.
 type TxProcessor struct {
-	msg              *core.Message
-	state            *arbosState.ArbosState
-	PosterFee        *big.Int // set once in GasChargingHook to track L1 calldata costs
-	posterGas        uint64
-	computeHoldGas   uint64 // amount of gas temporarily held to prevent compute from exceeding the gas limit
-	warmLeanSphincs  bool
-	warmLeanXmss     bool
-	delayedInbox     bool // whether this tx was submitted through the delayed inbox
-	Contracts        []*vm.Contract
-	Programs         map[common.Address]uint      // # of distinct context spans for each program
-	stylusCallDepth  uint16                       // # of Stylus frames currently on the call stack
-	arbNodeConfig    *programs.StylusTargetConfig // resolved once at construction; nil if unset
-	TopTxType        *byte                        // set once in StartTxHook
-	evm              *vm.EVM
-	CurrentRetryable *common.Hash
-	CurrentRefundTo  *common.Address
+	msg               *core.Message
+	state             *arbosState.ArbosState
+	PosterFee         *big.Int // set once in GasChargingHook to track L1 calldata costs
+	posterGas         uint64
+	computeHoldGas    uint64 // amount of gas temporarily held to prevent compute from exceeding the gas limit
+	warmLeanSphincs   bool
+	warmLeanSphincsV2 bool
+	warmLeanXmss      bool
+	delayedInbox      bool // whether this tx was submitted through the delayed inbox
+	Contracts         []*vm.Contract
+	Programs          map[common.Address]uint      // # of distinct context spans for each program
+	stylusCallDepth   uint16                       // # of Stylus frames currently on the call stack
+	arbNodeConfig     *programs.StylusTargetConfig // resolved once at construction; nil if unset
+	TopTxType         *byte                        // set once in StartTxHook
+	evm               *vm.EVM
+	CurrentRetryable  *common.Hash
+	CurrentRefundTo   *common.Address
 
 	// Caches for the latest L1 block number and hash,
 	// for the NUMBER and BLOCKHASH opcodes.
@@ -69,9 +70,14 @@ func NewTxProcessor(evm *vm.EVM, msg *core.Message) *TxProcessor {
 	if err != nil {
 		panic(err)
 	}
-	warm := (sphincs || xmss) && installPQVerifiers(evm, sphincs, xmss)
+	sphincsV2, err := arbosState.LeanSphincsV2Active(evm.Context.Time)
+	if err != nil {
+		panic(err)
+	}
+	warm := (sphincs || xmss || sphincsV2) && installPQVerifiers(evm, sphincs, xmss, sphincsV2)
 	return &TxProcessor{
 		warmLeanSphincs:     sphincs && warm,
+		warmLeanSphincsV2:   sphincsV2 && warm,
 		warmLeanXmss:        xmss && warm,
 		msg:                 msg,
 		state:               arbosState,
@@ -1081,6 +1087,9 @@ func (p *TxProcessor) RevertedTxHook(gasRemaining *uint64, usedMultiGas multigas
 	// list, before the top-level EVM frame or any nested call can charge gas.
 	if p.warmLeanSphincs {
 		p.evm.StateDB.AddAddressToAccessList(leanSphincsAddress)
+	}
+	if p.warmLeanSphincsV2 {
+		p.evm.StateDB.AddAddressToAccessList(leanSphincsV2Address)
 	}
 	if p.warmLeanXmss {
 		p.evm.StateDB.AddAddressToAccessList(leanXmssAddress)

@@ -242,6 +242,7 @@ var (
 	nativeTokenOwnerSubspace    SubspaceID = []byte{10}
 	transactionFiltererSubspace SubspaceID = []byte{11}
 	leanSphincsSubspace         SubspaceID = []byte("altlayer/lean-sphincs/activation/v1")
+	leanSphincsV2Subspace       SubspaceID = []byte("altlayer/lean-sphincs/activation/v2")
 	leanXmssSubspace            SubspaceID = []byte("altlayer/lean-xmss/activation/v1")
 )
 
@@ -330,6 +331,9 @@ func InitializeArbosState(stateDB vm.StateDB, burner burn.Burner, chainConfig *p
 		return nil, fmt.Errorf("invalid genesis PQ configuration: %w", err)
 	}
 	if err := storePQActivation(sto, leanSphincsSubspace, schedule.LeanSphincsTime); err != nil {
+		return nil, err
+	}
+	if err := storePQActivation(sto, leanSphincsV2Subspace, schedule.LeanSphincsV2Time); err != nil {
 		return nil, err
 	}
 	if err := storePQActivation(sto, leanXmssSubspace, schedule.LeanXmssTime); err != nil {
@@ -784,6 +788,10 @@ func (state *ArbosState) pqActive(space SubspaceID, timestamp uint64) (bool, err
 
 func (state *ArbosState) LeanSphincsActive(timestamp uint64) (bool, error) {
 	return state.pqActive(leanSphincsSubspace, timestamp)
+}
+
+func (state *ArbosState) LeanSphincsV2Active(timestamp uint64) (bool, error) {
+	return state.pqActive(leanSphincsV2Subspace, timestamp)
 }
 
 func (state *ArbosState) LeanXmssActive(timestamp uint64) (bool, error) {

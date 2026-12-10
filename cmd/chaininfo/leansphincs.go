@@ -12,8 +12,9 @@ import (
 // PQSchedule contains the optional genesis-selected verifier activations. An
 // absent field disables that verifier. A zero timestamp enables it at genesis.
 type PQSchedule struct {
-	LeanSphincsTime *uint64 `json:"altLayerLeanSphincsTime,omitempty"`
-	LeanXmssTime    *uint64 `json:"altLayerLeanXmssTime,omitempty"`
+	LeanSphincsTime   *uint64 `json:"altLayerLeanSphincsTime,omitempty"`
+	LeanSphincsV2Time *uint64 `json:"altLayerLeanSphincsV2Time,omitempty"`
+	LeanXmssTime      *uint64 `json:"altLayerLeanXmssTime,omitempty"`
 }
 
 func ReadPQSchedule(serialized []byte) (PQSchedule, error) {
@@ -32,7 +33,7 @@ func LeanSphincsTime(serialized []byte) (*uint64, error) {
 }
 
 func (s PQSchedule) Configured() bool {
-	return s.LeanSphincsTime != nil || s.LeanXmssTime != nil
+	return s.LeanSphincsTime != nil || s.LeanSphincsV2Time != nil || s.LeanXmssTime != nil
 }
 
 // MarshalInitConfig is retained for callers building leanSPHINCS-only chains.
@@ -54,7 +55,7 @@ func (s PQSchedule) MarshalInitConfig(config *params.ChainConfig) ([]byte, error
 }
 
 func (info ChainInfo) PQSchedule() PQSchedule {
-	return PQSchedule{LeanSphincsTime: info.LeanSphincsTime, LeanXmssTime: info.LeanXmssTime}
+	return PQSchedule{LeanSphincsTime: info.LeanSphincsTime, LeanXmssTime: info.LeanXmssTime, LeanSphincsV2Time: info.LeanSphincsV2Time}
 }
 
 func (info *ChainInfo) UnmarshalJSON(data []byte) error {
@@ -69,7 +70,7 @@ func (info *ChainInfo) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	schedule, err := ReadPQSchedule(raw.Config)
-	info.LeanSphincsTime, info.LeanXmssTime = schedule.LeanSphincsTime, schedule.LeanXmssTime
+	info.LeanSphincsTime, info.LeanXmssTime, info.LeanSphincsV2Time = schedule.LeanSphincsTime, schedule.LeanXmssTime, schedule.LeanSphincsV2Time
 	return err
 }
 
